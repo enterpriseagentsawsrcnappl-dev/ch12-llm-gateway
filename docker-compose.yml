@@ -1,5 +1,5 @@
-# Local stack: the gateway API plus PostgreSQL 16 with pgvector.
-# Run: docker compose up --build   then open http://localhost:19012/docs
+# Local stack: the gateway API, PostgreSQL 16 with pgvector, and the React UI.
+# Run: docker compose up --build   then open http://localhost:18012 (UI) or http://localhost:19012/docs (Swagger)
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -22,3 +22,20 @@ services:
       postgres:
         condition: service_healthy
     ports: ["19012:8000"]
+
+  # React UI (Vite preview). Proxies /api to the api service above; open http://localhost:18012
+  ui:
+    build: ./ui
+    image: ch12-llm-gateway-ui:local
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    ports: ["18012:18012"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18012/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5

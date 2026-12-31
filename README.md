@@ -7,7 +7,7 @@ per-request and per-tenant token budgets.
 
 **PRD:** [PRD-CH12-LLM-GATEWAY.md](../../PRDs/PRD-CH12-LLM-GATEWAY.md)
 
-**Ports:** API `19012`, PostgreSQL (pgvector) `25012`.
+**Ports:** UI `18012`, API `19012`, PostgreSQL (pgvector) `25012`.
 
 ## What it does
 
@@ -41,15 +41,44 @@ pytest -q tests/unit --cov=app --cov-report=term-missing
 Measured: **83 tests, all passing; 94% line coverage of `app/`** (`app/store.py` PostgresStore branch
 is the lowest; it is exercised by the compose stack, not by the unit tests).
 
-### Compose stack (API plus pgvector)
+### UI tests (no backend needed)
+
+```bash
+cd ch12-llm-gateway/ui
+npm ci
+npm test        # Vitest, 73 tests, with coverage thresholds
+npm run build   # typecheck and production build
+```
+
+### Compose stack (UI, API and pgvector)
 
 ```bash
 docker compose up --build
-open http://localhost:19012/docs
+open http://localhost:18012        # React UI
+open http://localhost:19012/docs   # Swagger UI of the API
 ```
 
-The compose file runs the API on port 19012 and `pgvector/pgvector:pg16` on port 25012, with local-only
-demo credentials. Set `GATEWAY_MODEL_PROVIDER=bedrock` and AWS credentials to use Bedrock.
+The compose file runs three services: `ui` on port 18012 (built from `ui/`, it proxies `/api` to the API),
+`api` on port 19012, and `pgvector/pgvector:pg16` on port 25012, with local-only demo credentials.
+The UI waits for the API health check before it starts. Set `GATEWAY_MODEL_PROVIDER=bedrock` and AWS credentials to use Bedrock.
+
+## UI
+
+A React 18 and TypeScript app in `ui/` (Vite, built on the same shell as the platform console, ch30).
+It runs at `http://localhost:18012` in compose. For development: `cd ui && npm run dev`, with
+`API_PROXY_TARGET=http://localhost:19012` if the API runs on the host.
+
+The left menu, in order:
+
+| Menu item | What it shows |
+|---|---|
+| Overview | Status cards (liveness, readiness, enabled profiles, audit rows), an animated SVG of one call through the gateway, the token budget for the selected tenant, the model profiles, and a form that sends one synthetic prompt |
+| API reference | Every operation in `/openapi.json`: method, path, summary, tags, request and response model names, with a link to Swagger UI |
+| Knowledge Base | **Term glossary** (20 terms with the file where each lives), **About this Project** (purpose, what is implemented, the README's "Not exercised" list, PRD acceptance criteria with status), **Tools & Frameworks** (versions and roles), **Code explainer** (tabs: file layout and request flow, with excerpts from the real files) |
+| Check My Understanding (bottom) | 8 multiple-choice questions with one correct answer each and an explanation |
+
+The tenant selector in the top bar sends `X-Tenant-Id` with each request. Animations follow
+`prefers-reduced-motion`.
 
 ## Endpoints
 
@@ -172,3 +201,24 @@ Run over stdio with `python -m app.mcp_server` (FastMCP, `mcp==1.30.0`).
    LangGraph suits workflows with branches, state across steps, or approval gates. This gateway is one
    linear sequence of checks and one call, with a single fallback step. A graph would add a dependency
    and no behaviour, so the convention keeps it as a plain function.
+
+## Screenshots
+
+UI pages, captured from the running compose stack (`ui` on 18012, `api` on 19012):
+
+| Page | Screenshot |
+|---|---|
+| Overview | ![Overview](docs/screenshots/ui-overview.png) |
+| API reference | ![API reference](docs/screenshots/ui-api-reference.png) |
+| Knowledge Base: term glossary | ![Term glossary](docs/screenshots/ui-knowledge-glossary.png) |
+| Knowledge Base: about this project | ![About this project](docs/screenshots/ui-knowledge-about.png) |
+| Knowledge Base: tools and frameworks | ![Tools and frameworks](docs/screenshots/ui-knowledge-tools.png) |
+| Knowledge Base: code explainer | ![Code explainer](docs/screenshots/ui-knowledge-code.png) |
+| Check My Understanding | ![Check My Understanding](docs/screenshots/ui-check-my-understanding.png) |
+
+
+**Compose verification (31 Dec 2026):** `docker compose up --build` started the API and PostgreSQL containers, and `GET http://localhost:19012/health/live` returned HTTP 200. Statements elsewhere in this README that say the stack was not run describe the original build pass; this check ran afterwards.
+
+![Swagger UI](docs/screenshots/swagger.png)
+
+Swagger UI (`/docs`), captured from the running docker compose stack.
